@@ -73,6 +73,26 @@ def _sell_slice_qty(qty, pos_value):
     return q
 
 
+def _valid_bar(bar):
+    """Reject a malformed OHLC bar: high below low, a non-positive price, or
+    an open or close outside [low, high]. Exchange bars always satisfy these
+    invariants, so this never triggers on valid data."""
+    try:
+        o = int(bar["o"])
+        h = int(bar["h"])
+        l = int(bar["l"])
+        c = int(bar["c"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    if o <= 0 or h <= 0 or l <= 0 or c <= 0:
+        return False
+    if h < l:
+        return False
+    if o < l or o > h or c < l or c > h:
+        return False
+    return True
+
+
 class Bot:
     def __init__(self):
         self.mode = None              # None | "dev" | "race"
@@ -210,6 +230,13 @@ class Bot:
         bar = self._bar(batch)
         if bar is None:
             return []
+        if not _valid_bar(bar):
+            return []
+        t = int(bar["t"])
+        last_t = getattr(self, "last_t", None)
+        if last_t is not None and t <= last_t:
+            return []
+        self.last_t = t
         close = int(bar["c"])
         k = state.seq - state.warmup_bars
         if k < 0:
